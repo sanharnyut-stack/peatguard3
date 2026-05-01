@@ -1,0 +1,831 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>PeatGuard AI – Peat Fire Risk Monitor</title>
+<link href="https://fonts.googleapis.com/css2?family=Rajdhani:wght@400;500;600;700&family=Exo+2:wght@300;400;500;600&display=swap" rel="stylesheet"/>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css"/>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+<style>
+:root {
+  --bg: #060d0a;
+  --bg2: #0a1510;
+  --bg3: #0d1e16;
+  --glass: rgba(11,40,26,0.6);
+  --glass2: rgba(15,55,35,0.45);
+  --green: #00ff87;
+  --green2: #00c96a;
+  --green3: #0B3D2E;
+  --amber: #ffaa00;
+  --red: #ff3b3b;
+  --orange: #ff6a00;
+  --text: #c8ffe0;
+  --text2: #7ab895;
+  --border: rgba(0,255,135,0.15);
+  --border2: rgba(0,255,135,0.08);
+}
+*{margin:0;padding:0;box-sizing:border-box;}
+body{
+  background:var(--bg);
+  color:var(--text);
+  font-family:'Exo 2',sans-serif;
+  min-height:100vh;
+  overflow-x:hidden;
+}
+
+/* Animated background */
+body::before{
+  content:'';
+  position:fixed;inset:0;
+  background:
+    radial-gradient(ellipse 60% 40% at 20% 80%, rgba(0,80,40,0.18) 0%, transparent 60%),
+    radial-gradient(ellipse 40% 60% at 80% 20%, rgba(255,80,0,0.06) 0%, transparent 60%),
+    radial-gradient(ellipse 80% 80% at 50% 50%, rgba(6,13,10,1) 0%, transparent 100%);
+  pointer-events:none;z-index:0;
+}
+
+.wrap{position:relative;z-index:1;}
+
+/* ── HEADER ── */
+header{
+  display:flex;align-items:center;justify-content:space-between;
+  padding:14px 32px;
+  border-bottom:1px solid var(--border);
+  background:rgba(6,13,10,0.85);
+  backdrop-filter:blur(12px);
+  position:sticky;top:0;z-index:1000;
+}
+.logo{display:flex;align-items:center;gap:12px;}
+.logo-icon{
+  width:40px;height:40px;
+  background:linear-gradient(135deg,#00ff87,#0B3D2E);
+  border-radius:10px;
+  display:flex;align-items:center;justify-content:center;
+  font-size:20px;
+  box-shadow:0 0 20px rgba(0,255,135,0.3);
+}
+.logo-text{
+  font-family:'Rajdhani',sans-serif;
+  font-size:22px;font-weight:700;letter-spacing:1px;
+  color:#fff;
+}
+.logo-text span{color:var(--green);}
+.logo-sub{font-size:11px;color:var(--text2);letter-spacing:2px;margin-top:1px;}
+.header-right{display:flex;align-items:center;gap:20px;}
+.live-badge{
+  display:flex;align-items:center;gap:7px;
+  padding:5px 14px;border-radius:20px;
+  background:rgba(0,255,135,0.08);border:1px solid rgba(0,255,135,0.2);
+  font-size:12px;font-weight:600;letter-spacing:1px;color:var(--green);
+}
+.live-dot{
+  width:8px;height:8px;border-radius:50%;background:var(--green);
+  animation:pulse 1.5s infinite;
+}
+@keyframes pulse{0%,100%{opacity:1;box-shadow:0 0 0 0 rgba(0,255,135,0.4);}50%{opacity:.7;box-shadow:0 0 0 5px rgba(0,255,135,0);}}
+.header-time{font-size:12px;color:var(--text2);font-family:'Rajdhani',sans-serif;letter-spacing:1px;}
+
+/* ── MAIN GRID ── */
+.main{display:grid;grid-template-columns:1fr 400px;grid-template-rows:auto 1fr;gap:0;min-height:calc(100vh - 65px);}
+.left-col{display:flex;flex-direction:column;border-right:1px solid var(--border2);}
+.right-col{display:flex;flex-direction:column;overflow-y:auto;max-height:calc(100vh - 65px);}
+
+/* ── SUMMARY CARDS ── */
+.cards{
+  display:grid;grid-template-columns:repeat(4,1fr);gap:1px;
+  border-bottom:1px solid var(--border2);
+  background:var(--border2);
+}
+.card{
+  background:var(--bg2);
+  padding:18px 20px;
+  display:flex;flex-direction:column;gap:6px;
+  position:relative;overflow:hidden;
+  cursor:default;
+  transition:background .2s;
+}
+.card:hover{background:var(--bg3);}
+.card::before{
+  content:'';position:absolute;bottom:0;left:0;right:0;
+  height:2px;
+}
+.card.fire::before{background:linear-gradient(90deg,var(--red),var(--orange));}
+.card.carbon::before{background:linear-gradient(90deg,var(--amber),#ffe066);}
+.card.bio::before{background:linear-gradient(90deg,var(--green),var(--green2));}
+.card.alert::before{background:linear-gradient(90deg,#ff3b3b,#ff8800);}
+.card-label{font-size:10px;letter-spacing:2px;color:var(--text2);text-transform:uppercase;font-weight:600;}
+.card-value{font-family:'Rajdhani',sans-serif;font-size:28px;font-weight:700;line-height:1;}
+.card-value.red{color:var(--red);text-shadow:0 0 20px rgba(255,59,59,0.4);}
+.card-value.amber{color:var(--amber);text-shadow:0 0 20px rgba(255,170,0,0.3);}
+.card-value.green{color:var(--green);text-shadow:0 0 20px rgba(0,255,135,0.3);}
+.card-sub{font-size:11px;color:var(--text2);}
+.card-icon{position:absolute;right:14px;top:14px;font-size:22px;opacity:.5;}
+
+/* ── MAP SECTION ── */
+.map-section{flex:1;position:relative;min-height:400px;}
+#map{width:100%;height:100%;min-height:420px;}
+.map-overlay{
+  position:absolute;top:16px;left:16px;z-index:1000;
+  display:flex;flex-direction:column;gap:8px;
+}
+.layer-btn{
+  display:flex;align-items:center;gap:8px;
+  padding:7px 14px;border-radius:8px;
+  background:rgba(6,13,10,0.85);border:1px solid var(--border);
+  cursor:pointer;font-size:12px;font-weight:600;letter-spacing:.5px;
+  color:var(--text2);backdrop-filter:blur(8px);
+  transition:all .2s;user-select:none;
+}
+.layer-btn:hover{border-color:var(--green);color:var(--green);}
+.layer-btn.active{background:rgba(0,255,135,0.12);border-color:var(--green);color:var(--green);}
+.layer-dot{width:10px;height:10px;border-radius:50%;}
+.map-legend{
+  position:absolute;bottom:16px;left:16px;z-index:1000;
+  background:rgba(6,13,10,0.9);border:1px solid var(--border);
+  border-radius:10px;padding:12px 16px;backdrop-filter:blur(8px);
+}
+.legend-title{font-size:10px;letter-spacing:2px;color:var(--text2);text-transform:uppercase;margin-bottom:8px;}
+.legend-bar{
+  width:180px;height:10px;border-radius:5px;
+  background:linear-gradient(90deg,#00ff87,#ffaa00,#ff3b3b);
+  margin-bottom:4px;
+}
+.legend-labels{display:flex;justify-content:space-between;font-size:10px;color:var(--text2);}
+
+/* ── RIGHT PANEL ── */
+.panel-section{
+  border-bottom:1px solid var(--border2);
+  padding:18px 20px;
+}
+.panel-title{
+  font-family:'Rajdhani',sans-serif;
+  font-size:14px;font-weight:600;letter-spacing:1.5px;
+  text-transform:uppercase;color:var(--text2);
+  margin-bottom:14px;
+  display:flex;align-items:center;gap:8px;
+}
+.panel-title::before{content:'';width:3px;height:14px;background:var(--green);border-radius:2px;display:block;}
+
+/* ── AI RISK GAUGE ── */
+.gauge-wrap{display:flex;flex-direction:column;align-items:center;gap:10px;}
+.gauge-svg-wrap{position:relative;width:160px;height:95px;}
+.gauge-svg{width:160px;height:95px;}
+.gauge-label{
+  position:absolute;bottom:0;left:50%;transform:translateX(-50%);
+  text-align:center;
+}
+.gauge-score{font-family:'Rajdhani',sans-serif;font-size:38px;font-weight:700;color:var(--red);line-height:1;text-shadow:0 0 30px rgba(255,59,59,0.5);}
+.gauge-sub{font-size:10px;color:var(--text2);letter-spacing:1px;}
+.risk-badge{
+  padding:5px 20px;border-radius:20px;
+  font-family:'Rajdhani',sans-serif;font-size:14px;font-weight:700;letter-spacing:2px;
+  background:rgba(255,59,59,0.15);border:1px solid rgba(255,59,59,0.4);color:var(--red);
+}
+
+/* ── AI EXPLANATION ── */
+.ai-reasons{display:flex;flex-direction:column;gap:8px;}
+.reason-item{
+  display:flex;align-items:flex-start;gap:10px;
+  padding:9px 12px;border-radius:8px;
+  background:rgba(15,55,35,0.3);border:1px solid var(--border2);
+  font-size:12px;line-height:1.5;
+  animation:fadeIn .4s ease forwards;
+  opacity:0;
+}
+@keyframes fadeIn{from{opacity:0;transform:translateX(8px);}to{opacity:1;transform:translateX(0);}}
+.reason-item:nth-child(1){animation-delay:.1s;}
+.reason-item:nth-child(2){animation-delay:.2s;}
+.reason-item:nth-child(3){animation-delay:.3s;}
+.reason-item:nth-child(4){animation-delay:.4s;}
+.reason-icon{font-size:16px;flex-shrink:0;margin-top:1px;}
+.reason-text{color:var(--text);}
+.reason-text strong{color:var(--amber);}
+.reason-text.red strong{color:var(--red);}
+
+/* ── ALERTS ── */
+.alerts-list{display:flex;flex-direction:column;gap:6px;}
+.alert-item{
+  display:flex;align-items:center;gap:10px;
+  padding:9px 12px;border-radius:8px;
+  border-left:3px solid;
+  font-size:12px;
+}
+.alert-item.critical{background:rgba(255,59,59,0.1);border-color:var(--red);color:#ffb0b0;}
+.alert-item.warning{background:rgba(255,170,0,0.1);border-color:var(--amber);color:#ffe0a0;}
+.alert-icon{font-size:15px;flex-shrink:0;}
+.alert-time{font-size:10px;color:var(--text2);margin-left:auto;white-space:nowrap;}
+
+/* ── CHARTS ── */
+.charts-section{
+  display:grid;grid-template-columns:1fr 1fr;gap:1px;
+  border-top:1px solid var(--border2);
+  background:var(--border2);
+}
+.chart-card{
+  background:var(--bg2);padding:16px;
+}
+.chart-title{font-size:11px;letter-spacing:1.5px;color:var(--text2);text-transform:uppercase;margin-bottom:10px;font-weight:600;}
+.chart-canvas{width:100%!important;height:100px!important;}
+
+/* ── BASELINE TABLE ── */
+.baseline-table{width:100%;border-collapse:collapse;font-size:12px;}
+.baseline-table th{
+  padding:7px 10px;text-align:left;
+  font-size:10px;letter-spacing:1.5px;color:var(--text2);text-transform:uppercase;
+  border-bottom:1px solid var(--border2);
+}
+.baseline-table td{padding:8px 10px;border-bottom:1px solid rgba(255,255,255,0.04);}
+.baseline-table tr:hover td{background:rgba(0,255,135,0.04);}
+.anomaly-neg{color:var(--red);font-weight:600;}
+.anomaly-pos{color:var(--green);font-weight:600;}
+
+/* ── HORNBILL PANEL ── */
+.hornbill-toggle{
+  display:flex;align-items:center;gap:10px;
+  padding:10px 14px;border-radius:10px;
+  background:rgba(15,55,35,0.4);border:1px solid var(--border);
+  cursor:pointer;transition:all .3s;margin-bottom:12px;
+}
+.hornbill-toggle.on{background:rgba(0,255,135,0.12);border-color:var(--green);}
+.toggle-sw{
+  width:34px;height:18px;border-radius:10px;background:rgba(0,0,0,0.4);border:1px solid var(--border);
+  position:relative;transition:.3s;cursor:pointer;
+}
+.toggle-sw.on{background:rgba(0,255,135,0.3);border-color:var(--green);}
+.toggle-sw::after{
+  content:'';position:absolute;top:2px;left:2px;
+  width:12px;height:12px;border-radius:50%;background:var(--text2);transition:.3s;
+}
+.toggle-sw.on::after{left:18px;background:var(--green);}
+.toggle-label{font-size:12px;font-weight:600;color:var(--text2);}
+.toggle-sw.on + .toggle-label{color:var(--green);}
+.hornbill-info{
+  padding:10px 12px;border-radius:8px;
+  background:rgba(0,255,135,0.06);border:1px solid rgba(0,255,135,0.12);
+  font-size:12px;color:var(--text2);line-height:1.6;
+  display:none;
+}
+.hornbill-info.show{display:block;}
+
+/* ── CARBON PANEL ── */
+.carbon-bars{display:flex;flex-direction:column;gap:8px;}
+.carbon-row{display:flex;align-items:center;gap:10px;font-size:12px;}
+.carbon-label{width:80px;color:var(--text2);flex-shrink:0;}
+.carbon-bar-wrap{flex:1;height:8px;background:rgba(255,255,255,0.06);border-radius:4px;overflow:hidden;}
+.carbon-bar{height:100%;border-radius:4px;background:linear-gradient(90deg,var(--amber),var(--red));}
+.carbon-val{width:55px;text-align:right;color:var(--text);font-weight:600;}
+
+/* ── EXPORT BTN ── */
+.export-btn{
+  display:flex;align-items:center;justify-content:center;gap:8px;
+  width:100%;padding:11px;border-radius:8px;
+  background:linear-gradient(135deg,rgba(0,255,135,0.1),rgba(0,200,100,0.05));
+  border:1px solid rgba(0,255,135,0.25);
+  color:var(--green);font-size:12px;font-weight:600;letter-spacing:1.5px;
+  text-transform:uppercase;cursor:pointer;transition:all .2s;font-family:'Exo 2',sans-serif;
+}
+.export-btn:hover{background:rgba(0,255,135,0.15);border-color:var(--green);box-shadow:0 0 20px rgba(0,255,135,0.1);}
+
+/* ── SCROLLBAR ── */
+::-webkit-scrollbar{width:4px;}
+::-webkit-scrollbar-track{background:transparent;}
+::-webkit-scrollbar-thumb{background:var(--green3);border-radius:2px;}
+
+/* ── Leaflet custom ── */
+.leaflet-container{background:#060d0a!important;}
+.leaflet-tile{filter:brightness(.35) saturate(.4) hue-rotate(80deg)!important;}
+.hotspot-popup .leaflet-popup-content-wrapper{
+  background:rgba(6,13,10,0.95);border:1px solid var(--border);
+  border-radius:10px;backdrop-filter:blur(10px);color:var(--text);
+  font-family:'Exo 2',sans-serif;
+}
+.hotspot-popup .leaflet-popup-tip{background:rgba(6,13,10,0.95);}
+.popup-grid{display:grid;grid-template-columns:1fr 1fr;gap:4px 12px;margin-top:6px;}
+.popup-row{font-size:11px;}
+.popup-row .k{color:var(--text2);}
+.popup-row .v{font-weight:600;}
+.popup-row .v.red{color:var(--red);}
+.popup-row .v.amber{color:var(--amber);}
+.popup-row .v.green{color:var(--green);}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<!-- HEADER -->
+<header>
+  <div class="logo">
+    <div class="logo-icon">🌿</div>
+    <div>
+      <div class="logo-text">Peat<span>Guard</span> AI</div>
+      <div class="logo-sub">Peat Fire Risk Monitoring System</div>
+    </div>
+  </div>
+  <div class="header-right">
+    <div class="live-badge"><div class="live-dot"></div>LIVE MONITORING</div>
+    <div class="header-time" id="clock">—</div>
+  </div>
+</header>
+
+<div class="main">
+  <!-- LEFT COLUMN -->
+  <div class="left-col">
+
+    <!-- SUMMARY CARDS -->
+    <div class="cards">
+      <div class="card fire">
+        <span class="card-icon">🔥</span>
+        <div class="card-label">Fire Risk Level</div>
+        <div class="card-value red">HIGH</div>
+        <div class="card-sub">Score: 78 / 100</div>
+      </div>
+      <div class="card carbon">
+        <span class="card-icon">🌍</span>
+        <div class="card-label">Carbon Loss Risk</div>
+        <div class="card-value amber">ELEVATED</div>
+        <div class="card-sub">~3.4 t CO₂/ha</div>
+      </div>
+      <div class="card bio">
+        <span class="card-icon">🐦</span>
+        <div class="card-label">Biodiversity Risk</div>
+        <div class="card-value amber">MODERATE</div>
+        <div class="card-sub">Hornbill habitat threat</div>
+      </div>
+      <div class="card alert">
+        <span class="card-icon">🚨</span>
+        <div class="card-label">Active Alerts</div>
+        <div class="card-value red">4</div>
+        <div class="card-sub">2 Critical · 2 Warning</div>
+      </div>
+    </div>
+
+    <!-- MAP -->
+    <div class="map-section">
+      <div id="map"></div>
+
+      <!-- Layer toggles -->
+      <div class="map-overlay">
+        <div class="layer-btn active" onclick="toggleLayer('fire',this)">
+          <div class="layer-dot" style="background:linear-gradient(135deg,#ff3b3b,#ffaa00)"></div>Fire Risk
+        </div>
+        <div class="layer-btn active" onclick="toggleLayer('hotspot',this)">
+          <div class="layer-dot" style="background:#ff3b3b"></div>Hotspots
+        </div>
+        <div class="layer-btn active" onclick="toggleLayer('veg',this)">
+          <div class="layer-dot" style="background:#00ff87"></div>Vegetation
+        </div>
+        <div class="layer-btn active" onclick="toggleLayer('hornbill',this)">
+          <div class="layer-dot" style="background:#a0e8ff"></div>Hornbill Zones
+        </div>
+      </div>
+
+      <!-- Legend -->
+      <div class="map-legend">
+        <div class="legend-title">Fire Risk Index</div>
+        <div class="legend-bar"></div>
+        <div class="legend-labels"><span>Low</span><span>Medium</span><span>High</span></div>
+      </div>
+    </div>
+
+    <!-- CHARTS ROW -->
+    <div class="charts-section">
+      <div class="chart-card">
+        <div class="chart-title">🌿 NDVI Trend</div>
+        <canvas id="ndviChart" class="chart-canvas"></canvas>
+      </div>
+      <div class="chart-card">
+        <div class="chart-title">🌧 Rainfall vs Baseline</div>
+        <canvas id="rainChart" class="chart-canvas"></canvas>
+      </div>
+      <div class="chart-card">
+        <div class="chart-title">🌡 Temperature Trend</div>
+        <canvas id="tempChart" class="chart-canvas"></canvas>
+      </div>
+      <div class="chart-card">
+        <div class="chart-title">🔥 Hotspot Frequency</div>
+        <canvas id="hotChart" class="chart-canvas"></canvas>
+      </div>
+    </div>
+  </div>
+
+  <!-- RIGHT COLUMN -->
+  <div class="right-col">
+
+    <!-- AI RISK GAUGE -->
+    <div class="panel-section">
+      <div class="panel-title">AI Risk Engine</div>
+      <div class="gauge-wrap">
+        <div class="gauge-svg-wrap">
+          <svg class="gauge-svg" viewBox="0 0 160 90">
+            <defs>
+              <linearGradient id="gGrad" x1="0" y1="0" x2="1" y2="0">
+                <stop offset="0%" stop-color="#00ff87"/>
+                <stop offset="45%" stop-color="#ffaa00"/>
+                <stop offset="100%" stop-color="#ff3b3b"/>
+              </linearGradient>
+            </defs>
+            <!-- track -->
+            <path d="M 15 85 A 65 65 0 0 1 145 85" fill="none" stroke="rgba(255,255,255,0.08)" stroke-width="12" stroke-linecap="round"/>
+            <!-- fill 78/100 = ~140° out of 180° -->
+            <path id="gaugeFill" d="M 15 85 A 65 65 0 0 1 145 85" fill="none" stroke="url(#gGrad)" stroke-width="12" stroke-linecap="round"
+              stroke-dasharray="204.2" stroke-dashoffset="44.9"/>
+          </svg>
+          <div class="gauge-label">
+            <div class="gauge-score">78</div>
+            <div class="gauge-sub">RISK SCORE</div>
+          </div>
+        </div>
+        <div class="risk-badge">⚠ HIGH RISK</div>
+      </div>
+    </div>
+
+    <!-- AI EXPLANATION -->
+    <div class="panel-section">
+      <div class="panel-title">AI Explanation</div>
+      <div class="ai-reasons">
+        <div class="reason-item">
+          <span class="reason-icon">🌿</span>
+          <div class="reason-text red">NDVI dropped to <strong>0.45 (−37%)</strong> — severe vegetation dryness indicates high combustion risk.</div>
+        </div>
+        <div class="reason-item">
+          <span class="reason-icon">🌧</span>
+          <div class="reason-text"><strong>Rainfall −52%</strong> below baseline. Prolonged drought is desiccating peat layers.</div>
+        </div>
+        <div class="reason-item">
+          <span class="reason-icon">🌡</span>
+          <div class="reason-text red">Surface temperature <strong>+6°C above normal (34°C)</strong> — significantly elevates ignition probability.</div>
+        </div>
+        <div class="reason-item">
+          <span class="reason-icon">🔥</span>
+          <div class="reason-text"><strong>7 hotspot events</strong> detected in past 14 days — persistent smoldering pattern confirmed.</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ALERTS -->
+    <div class="panel-section">
+      <div class="panel-title">Active Alerts</div>
+      <div class="alerts-list">
+        <div class="alert-item critical">
+          <span class="alert-icon">🔥</span>
+          <span>Repeated hotspot activity in Peat Zone A</span>
+          <span class="alert-time">09:41</span>
+        </div>
+        <div class="alert-item critical">
+          <span class="alert-icon">🚨</span>
+          <span>Critical fire risk level detected — Zone B</span>
+          <span class="alert-time">08:15</span>
+        </div>
+        <div class="alert-item warning">
+          <span class="alert-icon">⚠️</span>
+          <span>NDVI anomaly exceeds −35% threshold</span>
+          <span class="alert-time">07:30</span>
+        </div>
+        <div class="alert-item warning">
+          <span class="alert-icon">💧</span>
+          <span>Drought index elevated — water table dropping</span>
+          <span class="alert-time">06:00</span>
+        </div>
+      </div>
+    </div>
+
+    <!-- BASELINE TABLE -->
+    <div class="panel-section">
+      <div class="panel-title">Baseline vs Current</div>
+      <table class="baseline-table">
+        <thead><tr><th>Variable</th><th>Baseline</th><th>Current</th><th>Anomaly</th></tr></thead>
+        <tbody>
+          <tr><td>NDVI</td><td>0.72</td><td>0.45</td><td class="anomaly-neg">−37%</td></tr>
+          <tr><td>Rainfall</td><td>250 mm</td><td>120 mm</td><td class="anomaly-neg">−52%</td></tr>
+          <tr><td>Temperature</td><td>28°C</td><td>34°C</td><td class="anomaly-neg">+6°C</td></tr>
+          <tr><td>Hotspot freq</td><td>1.2 /14d</td><td>7 /14d</td><td class="anomaly-neg">+483%</td></tr>
+          <tr><td>Peat moisture</td><td>62%</td><td>28%</td><td class="anomaly-neg">−55%</td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <!-- HORNBILL MODE -->
+    <div class="panel-section">
+      <div class="panel-title">🐦 Hornbill Habitat Mode</div>
+      <div class="hornbill-toggle" id="hornbillToggle" onclick="toggleHornbill()">
+        <div class="toggle-sw" id="hornbillSw"></div>
+        <div class="toggle-label" id="hornbillLabel">Enable Hornbill Habitat Overlay</div>
+      </div>
+      <div class="hornbill-info" id="hornbillInfo">
+        🐦 <strong>Great Hornbill (Buceros bicornis)</strong> nesting zones detected in 3 locations within active risk area.<br><br>
+        Estimated <strong>2 active nests</strong> within 2km of hotspot Zone A.<br>
+        Smoke &amp; heat exposure risk: <span style="color:var(--red);font-weight:700;">HIGH</span><br><br>
+        🌳 Recommended: Immediate habitat buffer zone — 5km exclusion from fire operations.
+      </div>
+    </div>
+
+    <!-- CARBON LOSS -->
+    <div class="panel-section">
+      <div class="panel-title">🌍 Carbon Loss Estimation</div>
+      <div class="carbon-bars">
+        <div class="carbon-row">
+          <div class="carbon-label">Zone A</div>
+          <div class="carbon-bar-wrap"><div class="carbon-bar" style="width:82%"></div></div>
+          <div class="carbon-val">4.1 t/ha</div>
+        </div>
+        <div class="carbon-row">
+          <div class="carbon-label">Zone B</div>
+          <div class="carbon-bar-wrap"><div class="carbon-bar" style="width:65%"></div></div>
+          <div class="carbon-val">3.2 t/ha</div>
+        </div>
+        <div class="carbon-row">
+          <div class="carbon-label">Zone C</div>
+          <div class="carbon-bar-wrap"><div class="carbon-bar" style="width:48%"></div></div>
+          <div class="carbon-val">2.4 t/ha</div>
+        </div>
+        <div class="carbon-row">
+          <div class="carbon-label">Zone D</div>
+          <div class="carbon-bar-wrap"><div class="carbon-bar" style="width:22%"></div></div>
+          <div class="carbon-val">1.1 t/ha</div>
+        </div>
+      </div>
+      <div style="margin-top:10px;font-size:11px;color:var(--text2);">Total estimated: <strong style="color:var(--amber);">~268 t CO₂</strong> at current trajectory (30-day)</div>
+    </div>
+
+    <!-- EXPORT -->
+    <div class="panel-section">
+      <button class="export-btn" onclick="mockExport()">📄 Export PDF Report</button>
+    </div>
+
+  </div>
+</div>
+</div>
+
+<script>
+// ── CLOCK ──
+function updateClock(){
+  const now=new Date();
+  document.getElementById('clock').textContent=
+    now.toLocaleDateString('en-GB',{day:'2-digit',month:'short',year:'numeric'})+
+    ' · '+now.toLocaleTimeString('en-GB');
+}
+setInterval(updateClock,1000);updateClock();
+
+// ── MAP ──
+const map = L.map('map',{zoomControl:false,attributionControl:false}).setView([6.5,101.5],9);
+L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:18}).addTo(map);
+L.control.zoom({position:'bottomright'}).addTo(map);
+
+// Peatland boundary (polygon around south Thailand mock)
+const peatBoundary = L.polygon([
+  [7.1,100.8],[7.1,102.3],[6.0,102.3],[5.8,101.0],[6.2,100.5],[6.8,100.4]
+],{
+  color:'#00ff87',weight:2,opacity:0.6,fillColor:'rgba(0,255,135,0.04)',fillOpacity:1,
+  dashArray:'6 4',className:'peat-boundary'
+}).addTo(map);
+
+// ── FIRE RISK HEATMAP CIRCLES ──
+const riskZones=[
+  {lat:6.8,lng:101.2,risk:92,ndvi:0.31,rain:-58,temp:36,label:'Zone A'},
+  {lat:6.5,lng:101.5,risk:78,ndvi:0.45,rain:-52,temp:34,label:'Zone B'},
+  {lat:6.3,lng:101.8,risk:61,ndvi:0.52,rain:-38,temp:32,label:'Zone C'},
+  {lat:6.6,lng:100.9,risk:45,ndvi:0.58,rain:-25,temp:30,label:'Zone D'},
+  {lat:7.0,lng:101.6,risk:55,ndvi:0.50,rain:-30,temp:31,label:'Zone E'},
+  {lat:6.1,lng:101.3,risk:38,ndvi:0.63,rain:-18,temp:29,label:'Zone F'},
+  {lat:6.9,lng:101.9,risk:70,ndvi:0.41,rain:-44,temp:33,label:'Zone G'},
+];
+
+function riskColor(r){
+  if(r>=75)return`rgba(255,59,59,${0.3+r/300})`;
+  if(r>=50)return`rgba(255,170,0,${0.25+r/400})`;
+  return`rgba(0,255,135,${0.15+r/500})`;
+}
+
+let fireLayer=L.layerGroup();
+riskZones.forEach(z=>{
+  // Glow halo
+  L.circle([z.lat,z.lng],{
+    radius:z.risk*250,
+    color:'transparent',
+    fillColor:riskColor(z.risk),
+    fillOpacity:0.18,
+  }).addTo(fireLayer);
+  // Core
+  L.circle([z.lat,z.lng],{
+    radius:z.risk*80,
+    color:riskColor(z.risk).replace(/[\d.]+\)$/,'0.9)'),
+    weight:1,
+    fillColor:riskColor(z.risk),
+    fillOpacity:0.5,
+  }).bindPopup(`
+    <div style="font-family:'Exo 2',sans-serif;min-width:180px;">
+      <div style="font-family:'Rajdhani',sans-serif;font-size:16px;font-weight:700;margin-bottom:6px;color:#fff">
+        🔥 ${z.label} — Fire Zone
+      </div>
+      <div class="popup-grid">
+        <div class="popup-row"><span class="k">Risk Score </span><span class="v red">${z.risk}/100</span></div>
+        <div class="popup-row"><span class="k">NDVI </span><span class="v amber">${z.ndvi}</span></div>
+        <div class="popup-row"><span class="k">Rainfall </span><span class="v red">${z.rain}%</span></div>
+        <div class="popup-row"><span class="k">Temp </span><span class="v red">${z.temp}°C</span></div>
+      </div>
+    </div>
+  `,{className:'hotspot-popup'}).addTo(fireLayer);
+});
+fireLayer.addTo(map);
+
+// ── HOTSPOT MARKERS ──
+const hotspots=[
+  {lat:6.82,lng:101.22,i:7},{lat:6.50,lng:101.52,i:5},
+  {lat:6.73,lng:101.18,i:9},{lat:6.91,lng:101.63,i:4},
+  {lat:6.35,lng:101.75,i:3},{lat:7.02,lng:101.58,i:6},
+];
+
+function pulsingIcon(intensity){
+  const c=intensity>6?'#ff3b3b':intensity>3?'#ffaa00':'#ffdd44';
+  return L.divIcon({
+    html:`<div style="
+      width:${10+intensity*2}px;height:${10+intensity*2}px;
+      background:${c};border-radius:50%;
+      box-shadow:0 0 ${intensity*4}px ${c},0 0 ${intensity*8}px ${c}44;
+      animation:pulse 1.5s infinite;
+      border:2px solid rgba(255,255,255,0.6);
+    "></div>`,
+    iconSize:[24,24],iconAnchor:[12,12],className:''
+  });
+}
+
+let hotspotLayer=L.layerGroup();
+hotspots.forEach(h=>{
+  L.marker([h.lat,h.lng],{icon:pulsingIcon(h.i)})
+   .bindPopup(`<div style="font-family:'Exo 2',sans-serif;color:#fff">
+     🔴 <strong>Active Hotspot</strong><br>
+     <span style="color:#aaa;font-size:11px">Intensity: </span><strong style="color:#ff3b3b">${h.i}/10</strong>
+   </div>`,{className:'hotspot-popup'})
+   .addTo(hotspotLayer);
+});
+hotspotLayer.addTo(map);
+
+// ── VEGETATION HEALTH CIRCLES ──
+const vegZones=[
+  {lat:6.55,lng:101.1,ndvi:0.71},{lat:6.75,lng:101.9,ndvi:0.68},
+  {lat:6.15,lng:100.9,ndvi:0.74},{lat:7.05,lng:101.3,ndvi:0.35},
+];
+let vegLayer=L.layerGroup();
+vegZones.forEach(v=>{
+  const c=v.ndvi>0.6?'#00ff87':v.ndvi>0.45?'#aaff44':'#ffaa00';
+  L.circle([v.lat,v.lng],{
+    radius:6000,color:c,weight:1.5,
+    fillColor:c,fillOpacity:0.1,dashArray:'4 4'
+  }).bindPopup(`<div style="font-family:'Exo 2',sans-serif;color:#fff">
+    🌿 <strong>NDVI: ${v.ndvi}</strong><br>
+    <span style="color:#aaa;font-size:11px">${v.ndvi>0.6?'Healthy':'⚠ Stressed'} vegetation</span>
+  </div>`,{className:'hotspot-popup'}).addTo(vegLayer);
+});
+vegLayer.addTo(map);
+
+// ── HORNBILL HABITAT ZONES ──
+const hornbillZones=[
+  {lat:6.62,lng:101.28},{lat:6.85,lng:101.55},{lat:6.40,lng:101.70}
+];
+let hornbillMapLayer=L.layerGroup();
+
+function createHornbillIcon(){
+  return L.divIcon({
+    html:`<div style="
+      font-size:28px;
+      filter:drop-shadow(0 0 8px rgba(160,232,255,0.8));
+      animation:pulse 3s infinite;
+      cursor:pointer;
+    ">🐦</div>`,
+    iconSize:[32,32],iconAnchor:[16,16],className:''
+  });
+}
+
+// Decorative trees scattered on map
+const treeLocs=[
+  [6.45,101.15],[6.55,100.85],[6.78,102.05],[7.05,101.85],[6.25,101.60],[6.95,100.95]
+];
+function treeIcon(){
+  return L.divIcon({
+    html:`<div style="font-size:22px;opacity:0.7;filter:drop-shadow(0 0 4px rgba(0,255,135,0.4));">🌳</div>`,
+    iconSize:[24,24],iconAnchor:[12,12],className:''
+  });
+}
+treeLocs.forEach(t=>L.marker(t,{icon:treeIcon()}).addTo(map));
+
+hornbillZones.forEach(h=>{
+  L.circle([h.lat,h.lng],{
+    radius:4500,color:'#a0e8ff',weight:1.5,
+    fillColor:'#a0e8ff',fillOpacity:0.07,dashArray:'3 6'
+  }).addTo(hornbillMapLayer);
+  L.marker([h.lat,h.lng],{icon:createHornbillIcon()})
+   .bindPopup(`<div style="font-family:'Exo 2',sans-serif;color:#fff">
+     🐦 <strong>Great Hornbill Habitat</strong><br>
+     <span style="color:#a0e8ff;font-size:11px">Active nesting zone detected</span>
+   </div>`,{className:'hotspot-popup'})
+   .addTo(hornbillMapLayer);
+});
+hornbillMapLayer.addTo(map);
+
+// ── LAYER TOGGLES ──
+const layers={fire:fireLayer,hotspot:hotspotLayer,veg:vegLayer,hornbill:hornbillMapLayer};
+function toggleLayer(name,btn){
+  btn.classList.toggle('active');
+  if(map.hasLayer(layers[name]))map.removeLayer(layers[name]);
+  else layers[name].addTo(map);
+}
+
+// ── HORNBILL PANEL TOGGLE ──
+function toggleHornbill(){
+  const sw=document.getElementById('hornbillSw');
+  const info=document.getElementById('hornbillInfo');
+  const toggle=document.getElementById('hornbillToggle');
+  const lbl=document.getElementById('hornbillLabel');
+  sw.classList.toggle('on');
+  toggle.classList.toggle('on');
+  info.classList.toggle('show');
+  lbl.textContent=sw.classList.contains('on')?'Hornbill Habitat Mode ON':'Enable Hornbill Habitat Overlay';
+}
+
+// ── CHART DEFAULTS ──
+const chartDefaults={
+  responsive:true,maintainAspectRatio:false,
+  plugins:{legend:{display:false},tooltip:{
+    backgroundColor:'rgba(6,13,10,0.95)',
+    borderColor:'rgba(0,255,135,0.2)',borderWidth:1,
+    titleFont:{family:'Rajdhani',size:13},
+    bodyFont:{family:'Exo 2',size:11},
+    titleColor:'#00ff87',bodyColor:'#c8ffe0',padding:10
+  }},
+  scales:{
+    x:{grid:{color:'rgba(255,255,255,0.04)'},ticks:{color:'#7ab895',font:{size:9,family:'Exo 2'}}},
+    y:{grid:{color:'rgba(255,255,255,0.04)'},ticks:{color:'#7ab895',font:{size:9,family:'Exo 2'}}}
+  }
+};
+const months=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+
+// NDVI chart
+new Chart(document.getElementById('ndviChart'),{
+  type:'line',
+  data:{labels:months,datasets:[{
+    data:[0.72,0.71,0.69,0.65,0.60,0.55,0.51,0.48,0.45,0.44,0.43,0.45],
+    borderColor:'#00ff87',backgroundColor:'rgba(0,255,135,0.08)',
+    fill:true,tension:0.4,pointRadius:2,pointBackgroundColor:'#00ff87',borderWidth:2
+  },{
+    data:[0.72,0.72,0.72,0.72,0.72,0.72,0.72,0.72,0.72,0.72,0.72,0.72],
+    borderColor:'rgba(0,255,135,0.25)',borderDash:[5,5],fill:false,tension:0,pointRadius:0,borderWidth:1
+  }]},
+  options:{...chartDefaults,scales:{...chartDefaults.scales,y:{...chartDefaults.scales.y,min:0.3,max:0.9}}}
+});
+
+// Rainfall chart
+new Chart(document.getElementById('rainChart'),{
+  type:'bar',
+  data:{labels:months,datasets:[{
+    data:[220,240,260,200,180,150,130,120,115,118,120,125],
+    backgroundColor:months.map((_,i)=>i>=7?'rgba(255,59,59,0.6)':'rgba(0,150,255,0.4)'),
+    borderColor:months.map((_,i)=>i>=7?'rgba(255,59,59,0.9)':'rgba(0,150,255,0.7)'),
+    borderWidth:1,borderRadius:3
+  },{
+    data:[250,250,250,250,250,250,250,250,250,250,250,250],
+    type:'line',borderColor:'rgba(0,200,255,0.3)',borderDash:[4,4],fill:false,pointRadius:0,borderWidth:1
+  }]},
+  options:chartDefaults
+});
+
+// Temperature chart
+new Chart(document.getElementById('tempChart'),{
+  type:'line',
+  data:{labels:months,datasets:[{
+    data:[28,29,30,31,31,32,33,34,34,33,32,30],
+    borderColor:'#ff6a00',backgroundColor:'rgba(255,106,0,0.1)',
+    fill:true,tension:0.4,pointRadius:2,pointBackgroundColor:'#ff6a00',borderWidth:2
+  },{
+    data:[28,28,28,28,28,28,28,28,28,28,28,28],
+    borderColor:'rgba(255,170,0,0.3)',borderDash:[5,5],fill:false,tension:0,pointRadius:0,borderWidth:1
+  }]},
+  options:{...chartDefaults,scales:{...chartDefaults.scales,y:{...chartDefaults.scales.y,min:24,max:40}}}
+});
+
+// Hotspot frequency chart
+new Chart(document.getElementById('hotChart'),{
+  type:'bar',
+  data:{labels:months,datasets:[{
+    data:[1,1,2,1,2,3,4,6,7,7,6,5],
+    backgroundColor:months.map((_,i)=>i>=7?'rgba(255,59,59,0.7)':i>=5?'rgba(255,170,0,0.5)':'rgba(0,255,135,0.35)'),
+    borderColor:'transparent',borderRadius:3
+  }]},
+  options:chartDefaults
+});
+
+// ── EXPORT MOCK ──
+function mockExport(){
+  const btn=document.querySelector('.export-btn');
+  btn.textContent='⏳ Generating Report...';
+  btn.style.opacity='0.6';
+  setTimeout(()=>{
+    btn.textContent='✅ Report Ready – peatguard_report_2026.pdf';
+    btn.style.opacity='1';
+    setTimeout(()=>{btn.textContent='📄 Export PDF Report';},3000);
+  },2000);
+}
+</script>
+</body>
+</html>
